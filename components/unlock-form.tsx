@@ -1,74 +1,83 @@
-"use client"
+"use client";
 
-import { useEffect, useState, useTransition } from "react"
-import { Lock } from "lucide-react"
-import { PinInput } from "./pin-input"
-import { unlockVault } from "@/lib/actions"
+import { unlockVault } from "@/lib/actions";
+import { Lock } from "lucide-react";
+import { useEffect, useState, useTransition } from "react";
+import { PinInput } from "./pin-input";
 
 type Props = {
-  initialLockedUntil: number | null
-  initialAttempts: number
-}
+  initialLockedUntil: number | null;
+  initialAttempts: number;
+};
 
 export function UnlockForm({ initialLockedUntil, initialAttempts }: Props) {
-  const [pin, setPin] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const [lockedUntil, setLockedUntil] = useState<number | null>(initialLockedUntil)
-  const [attempts, setAttempts] = useState(initialAttempts)
-  const [now, setNow] = useState(() => Date.now())
-  const [isPending, startTransition] = useTransition()
+  const [pin, setPin] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [lockedUntil, setLockedUntil] = useState<number | null>(
+    initialLockedUntil,
+  );
+  const [attempts, setAttempts] = useState(initialAttempts);
+  const [now, setNow] = useState(() => Date.now());
+  const [isPending, startTransition] = useTransition();
+
+  const isLocked = lockedUntil !== null && lockedUntil > now;
+  const remaining = isLocked ? Math.ceil((lockedUntil! - now) / 1000) : 0;
 
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
-  }, [])
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
 
-  const isLocked = lockedUntil !== null && lockedUntil > now
-  const remaining = isLocked ? Math.ceil((lockedUntil! - now) / 1000) : 0
+  useEffect(() => {
+    if (pin.length === 6) {
+      if (isLocked) return;
+      if (!/^\d{6,12}$/.test(pin)) {
+        setError("PIN must be 6 to 12 digits.");
+        return;
+      }
+      startTransition(async () => {
+        const res = await unlockVault(pin);
+        if (res?.error) {
+          setError(res.error);
+          setPin("");
+          if (typeof res.failedAttempts === "number")
+            setAttempts(res.failedAttempts);
+          if (res.lockedUntil) setLockedUntil(res.lockedUntil);
+        }
+      });
+    }
+  }, [pin, isLocked]);
 
   function formatTime(secs: number) {
-    if (secs < 60) return `${secs}s`
-    const m = Math.floor(secs / 60)
-    const s = secs % 60
-    return `${m}m ${s.toString().padStart(2, "0")}s`
-  }
-
-  function handleComplete(value: string) {
-    if (isLocked) return
-    startTransition(async () => {
-      const res = await unlockVault(value)
-      if (res?.error) {
-        setError(res.error)
-        setPin("")
-        setAttempts((a) => a + 1)
-        if (res.lockedUntil) setLockedUntil(res.lockedUntil)
-      }
-    })
+    if (secs < 60) return `${secs}s`;
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${m}m ${s.toString().padStart(2, "0")}s`;
   }
 
   return (
-    <div className="w-full max-w-sm space-y-8">
+    <div className="w-full max-w-sm space-y-4">
       <div className="flex flex-col items-center gap-3 text-center">
         <div className="flex size-12 items-center justify-center rounded-full bg-primary/10">
           <Lock className="size-6 text-primary" aria-hidden="true" />
         </div>
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-balance">Enter your PIN</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-balance">
+            Enter your PIN
+          </h1>
           <p className="text-sm text-muted-foreground text-pretty">
             Unlock your vault to access your passwords.
           </p>
         </div>
       </div>
 
-      <div className="space-y-4">
+      <div className="flex items-center gap-4 flex-col justify-center">
         <PinInput
           value={pin}
           onChange={(v) => {
-            setPin(v)
-            setError(null)
+            setPin(v);
+            setError(null);
           }}
-          onComplete={handleComplete}
-          autoFocus
           disabled={isLocked || isPending}
           error={!!error}
         />
@@ -76,7 +85,9 @@ export function UnlockForm({ initialLockedUntil, initialAttempts }: Props) {
         {isLocked ? (
           <p className="text-center text-sm text-destructive" role="alert">
             Vault locked. Try again in{" "}
-            <span className="font-mono font-medium">{formatTime(remaining)}</span>
+            <span className="font-mono font-medium">
+              {formatTime(remaining)}
+            </span>
           </p>
         ) : error ? (
           <p className="text-center text-sm text-destructive" role="alert">
@@ -89,10 +100,10 @@ export function UnlockForm({ initialLockedUntil, initialAttempts }: Props) {
           </p>
         ) : (
           <p className="text-center text-sm text-muted-foreground">
-            Auto-submits after 4 digits
+            Enter 6 digits
           </p>
         )}
       </div>
     </div>
-  )
+  );
 }

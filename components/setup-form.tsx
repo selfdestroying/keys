@@ -1,48 +1,61 @@
-"use client"
+"use client";
 
-import { useState, useTransition } from "react"
-import { Shield, AlertTriangle } from "lucide-react"
-import { PinInput } from "./pin-input"
-import { Button } from "@/components/ui/button"
-import { setupPin } from "@/lib/actions"
+import { Button } from "@/components/ui/button";
+import { setupPin } from "@/lib/actions";
+import { AlertTriangle, Shield } from "lucide-react";
+import { useState, useTransition } from "react";
+import { PinInput } from "./pin-input";
 
 export function SetupForm() {
-  const [step, setStep] = useState<"create" | "confirm">("create")
-  const [pin, setPin] = useState("")
-  const [confirm, setConfirm] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const [isPending, startTransition] = useTransition()
+  const [step, setStep] = useState<"create" | "confirm">("create");
+  const [pin, setPin] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
 
-  function handleCreateComplete(value: string) {
-    setPin(value)
-    setError(null)
-    setTimeout(() => {
-      setStep("confirm")
-    }, 150)
+  function validatePin(value: string) {
+    return /^\d{6}$/.test(value);
   }
 
-  function handleConfirmComplete(value: string) {
-    if (value !== pin) {
-      setError("PINs don't match. Try again.")
-      setConfirm("")
-      return
+  function handleCreateSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!validatePin(pin)) {
+      setError("PIN must be 6 to 12 digits.");
+      return;
+    }
+    setError(null);
+    setTimeout(() => {
+      setStep("confirm");
+    }, 150);
+  }
+
+  function handleConfirmSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!validatePin(confirm)) {
+      setError("PIN must be 6 to 12 digits.");
+      return;
+    }
+    if (confirm !== pin) {
+      setError("PINs don't match. Try again.");
+      setConfirm("");
+      return;
     }
     startTransition(async () => {
-      const res = await setupPin(pin, value)
+      const res = await setupPin(pin, confirm);
       if (res?.error) {
-        setError(res.error)
-        setConfirm("")
-        setStep("create")
-        setPin("")
+        setError(res.error);
+        setConfirm("");
+        setStep("create");
+        setPin("");
       }
-    })
+    });
   }
 
   function handleBack() {
-    setStep("create")
-    setPin("")
-    setConfirm("")
-    setError(null)
+    setStep("create");
+    setPin("");
+    setConfirm("");
+    setError(null);
   }
 
   return (
@@ -52,10 +65,12 @@ export function SetupForm() {
           <Shield className="size-6 text-primary" aria-hidden="true" />
         </div>
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-balance">Create your vault</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-balance">
+            Create your vault
+          </h1>
           <p className="text-sm text-muted-foreground text-pretty">
             {step === "create"
-              ? "Choose a 4-digit PIN to protect your passwords."
+              ? "Choose a 6-12 digit PIN to protect your passwords."
               : "Enter the PIN again to confirm."}
           </p>
         </div>
@@ -63,28 +78,38 @@ export function SetupForm() {
 
       <div className="space-y-4">
         {step === "create" ? (
-          <PinInput
-            value={pin}
-            onChange={(v) => {
-              setPin(v)
-              setError(null)
-            }}
-            onComplete={handleCreateComplete}
-            autoFocus
-            error={!!error}
-          />
+          <form onSubmit={handleCreateSubmit}>
+            <PinInput
+              value={pin}
+              onChange={(v) => {
+                setPin(v);
+                setError(null);
+              }}
+              autoComplete="new-password"
+              autoFocus
+              error={!!error}
+            />
+            <Button type="submit" className="w-full" disabled={isPending}>
+              Continue
+            </Button>
+          </form>
         ) : (
-          <PinInput
-            value={confirm}
-            onChange={(v) => {
-              setConfirm(v)
-              setError(null)
-            }}
-            onComplete={handleConfirmComplete}
-            autoFocus
-            disabled={isPending}
-            error={!!error}
-          />
+          <form onSubmit={handleConfirmSubmit}>
+            <PinInput
+              value={confirm}
+              onChange={(v) => {
+                setConfirm(v);
+                setError(null);
+              }}
+              autoComplete="new-password"
+              autoFocus
+              disabled={isPending}
+              error={!!error}
+            />
+            <Button type="submit" className="w-full" disabled={isPending}>
+              {isPending ? "Creating..." : "Create vault"}
+            </Button>
+          </form>
         )}
 
         {error && (
@@ -95,7 +120,12 @@ export function SetupForm() {
 
         {step === "confirm" && (
           <div className="flex justify-center">
-            <Button variant="ghost" size="sm" onClick={handleBack} disabled={isPending}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleBack}
+              disabled={isPending}
+            >
               Change PIN
             </Button>
           </div>
@@ -104,16 +134,19 @@ export function SetupForm() {
 
       <div className="rounded-lg border border-border bg-muted/30 p-4">
         <div className="flex gap-3">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <AlertTriangle
+            className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+            aria-hidden="true"
+          />
           <div className="space-y-1 text-xs text-muted-foreground">
             <p className="font-medium text-foreground">Important</p>
             <p className="leading-relaxed">
-              Your PIN encrypts your vault. If you forget it, your passwords cannot be recovered.
-              Store it somewhere safe.
+              Your PIN encrypts your vault. If you forget it, your passwords
+              cannot be recovered. Store it somewhere safe.
             </p>
           </div>
         </div>
       </div>
     </div>
-  )
+  );
 }

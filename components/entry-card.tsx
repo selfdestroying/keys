@@ -1,8 +1,5 @@
-"use client"
+"use client";
 
-import { useState, useTransition } from "react"
-import { Eye, EyeOff, Mail, User, Pencil, Trash2, Globe } from "lucide-react"
-import { Button } from "@/components/ui/button"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -13,84 +10,128 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
-} from "@/components/ui/alert-dialog"
-import { toast } from "sonner"
-import { CopyButton } from "./copy-button"
-import { deleteEntry } from "@/lib/actions"
-import type { VaultEntry } from "@/lib/types"
-import Image from "next/image"
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { deleteEntry, getEntryDetail } from "@/lib/actions";
+import type { VaultEntryDetail, VaultEntrySummary } from "@/lib/types";
+import {
+  Eye,
+  EyeOff,
+  Globe,
+  KeyRound,
+  Mail,
+  Pencil,
+  Trash,
+  User,
+} from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
+import { CopyButton } from "./copy-button";
 
 type Props = {
-  entry: VaultEntry
-  onEdit: (entry: VaultEntry) => void
+  entry: VaultEntrySummary;
+  onEdit: (entry: VaultEntryDetail) => void;
+};
+
+function getHostname(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return url;
+  }
 }
 
 export function EntryCard({ entry, onEdit }: Props) {
-  const [revealed, setRevealed] = useState(false)
-  const [isDeleting, startDelete] = useTransition()
+  const router = useRouter();
+  const [detail, setDetail] = useState<VaultEntryDetail | null>(null);
+  const [revealed, setRevealed] = useState(false);
+  const [isLoadingDetail, setIsLoadingDetail] = useState(false);
+  const [isDeleting, startDelete] = useTransition();
 
-  function handleDelete() {
-    startDelete(async () => {
-      const res = await deleteEntry(entry.id)
-      if (res.error) {
-        toast.error(res.error)
-      } else {
-        toast.success("Entry deleted")
+  async function loadDetail(): Promise<VaultEntryDetail | null> {
+    if (detail) return detail;
+    setIsLoadingDetail(true);
+    try {
+      const res = await getEntryDetail(entry.id);
+      if (res.error || !res.entry) {
+        toast.error(res.error ?? "Unable to load entry");
+        return null;
       }
-    })
+      setDetail(res.entry);
+      return res.entry;
+    } finally {
+      setIsLoadingDetail(false);
+    }
   }
 
-  const faviconUrl = entry.serviceUrl
-    ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(entry.serviceUrl)}&sz=64`
-    : null
+  async function handleReveal() {
+    if (revealed) {
+      setRevealed(false);
+      return;
+    }
+    const loaded = await loadDetail();
+    if (loaded) setRevealed(true);
+  }
 
-  const initial = entry.serviceName.charAt(0).toUpperCase()
+  async function handleEdit() {
+    const loaded = await loadDetail();
+    if (loaded) onEdit(loaded);
+  }
+
+  function handleDelete() {
+    setDetail(null);
+    setRevealed(false);
+    startDelete(async () => {
+      const res = await deleteEntry(entry.id);
+      if (res.error) {
+        toast.error(res.error);
+      } else {
+        toast.success("Entry deleted");
+        router.refresh();
+      }
+    });
+  }
+
+  const initial = entry.serviceName.charAt(0).toUpperCase();
+  const passwordPreview = revealed && detail ? detail.password : "••••••••••••";
 
   return (
-    <div className="group rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/30">
+    <div className="group rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/50">
       <div className="flex items-start gap-3">
-        {/* Icon */}
         <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/30">
-          {faviconUrl ? (
-            <Image
-              src={faviconUrl || "/placeholder.svg"}
-              alt=""
-              className="size-5"
-              onError={(e) => {
-                e.currentTarget.style.display = "none"
-              }}
-              width={20}
-              height={20}
-            />
-          ) : (
-            <span className="font-mono text-sm font-semibold text-muted-foreground">{initial}</span>
-          )}
+          <span className="font-mono text-sm font-semibold text-muted-foreground">
+            {initial}
+          </span>
         </div>
 
-        {/* Content */}
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <h3 className="truncate font-medium leading-tight">{entry.serviceName}</h3>
+              <h3 className="truncate font-medium leading-tight">
+                {entry.serviceName}
+              </h3>
               {entry.serviceUrl && (
                 <a
                   href={entry.serviceUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                  className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-primary"
                 >
                   <Globe className="size-3" aria-hidden="true" />
-                  <span className="truncate">{new URL(entry.serviceUrl).hostname}</span>
+                  <span className="truncate">
+                    {getHostname(entry.serviceUrl)}
+                  </span>
                 </a>
               )}
             </div>
 
-            <div className="flex shrink-0 items-center gap-0.5">
+            <div className="flex shrink-0 items-center gap-1">
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-8"
-                onClick={() => onEdit(entry)}
+                onClick={handleEdit}
+                disabled={isLoadingDetail}
                 aria-label="Edit entry"
               >
                 <Pencil className="size-3.5" aria-hidden="true" />
@@ -101,9 +142,8 @@ export function EntryCard({ entry, onEdit }: Props) {
                     variant="destructive"
                     size="icon"
                     aria-label="Delete entry"
-
                   >
-                    <Trash2 className="size-3.5" aria-hidden="true" />
+                    <Trash className="size-3.5" aria-hidden="true" />
                   </Button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
@@ -111,16 +151,18 @@ export function EntryCard({ entry, onEdit }: Props) {
                     <AlertDialogTitle>Delete this entry?</AlertDialogTitle>
                     <AlertDialogDescription>
                       This will permanently delete the credentials for{" "}
-                      <span className="font-medium text-foreground">{entry.serviceName}</span>. This
-                      action cannot be undone.
+                      <span className="font-medium text-foreground">
+                        {entry.serviceName}
+                      </span>
+                      . This action cannot be undone.
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
                     <AlertDialogCancel>Cancel</AlertDialogCancel>
                     <AlertDialogAction
                       onClick={handleDelete}
+                      variant={"destructive"}
                       disabled={isDeleting}
-                      className="bg-destructive text-white hover:bg-destructive/90"
                     >
                       Delete
                     </AlertDialogAction>
@@ -130,30 +172,41 @@ export function EntryCard({ entry, onEdit }: Props) {
             </div>
           </div>
 
-          {/* Identifier */}
           <div className="flex items-center gap-2 rounded-md bg-muted/30 px-2.5 py-1.5">
             {entry.authType === "email" ? (
-              <Mail className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <Mail
+                className="size-3.5 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
             ) : (
-              <User className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <User
+                className="size-3.5 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
             )}
-            <span className="min-w-0 flex-1 truncate font-mono text-sm">{entry.identifier}</span>
+            <span className="min-w-0 flex-1 truncate font-mono text-sm">
+              {entry.identifier}
+            </span>
             <CopyButton
               value={entry.identifier}
               label={entry.authType === "email" ? "Email" : "Username"}
             />
           </div>
 
-          {/* Password */}
           <div className="flex items-center gap-2 rounded-md bg-muted/30 px-2.5 py-1.5">
+            <KeyRound
+              className="size-3.5 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
             <span className="min-w-0 flex-1 truncate font-mono text-sm">
-              {revealed ? entry.password : "•".repeat(Math.min(entry.password.length, 16))}
+              {passwordPreview}
             </span>
             <Button
               variant="ghost"
               size="icon"
               className="size-8 shrink-0"
-              onClick={() => setRevealed((r) => !r)}
+              onClick={handleReveal}
+              disabled={isLoadingDetail}
               aria-label={revealed ? "Hide password" : "Show password"}
             >
               {revealed ? (
@@ -162,16 +215,19 @@ export function EntryCard({ entry, onEdit }: Props) {
                 <Eye className="size-4" aria-hidden="true" />
               )}
             </Button>
-            <CopyButton value={entry.password} label="Password" />
+            <CopyButton
+              getValue={async () => (await loadDetail())?.password}
+              label="Password"
+            />
           </div>
 
-          {entry.notes && (
+          {revealed && detail?.notes && (
             <p className="whitespace-pre-wrap rounded-md bg-muted/30 px-2.5 py-1.5 text-xs text-muted-foreground">
-              {entry.notes}
+              {detail.notes}
             </p>
           )}
         </div>
       </div>
     </div>
-  )
+  );
 }

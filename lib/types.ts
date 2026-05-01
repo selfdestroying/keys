@@ -1,16 +1,21 @@
 export type AuthType = "email" | "username"
 
-export type VaultEntry = {
+export type VaultEntrySummary = {
   id: number
   serviceName: string
   serviceUrl: string | null
   authType: AuthType
   identifier: string
-  password: string
-  notes: string | null
   createdAt: number
   updatedAt: number
 }
+
+export type VaultEntryDetail = VaultEntrySummary & {
+  password: string
+  notes: string | null
+}
+
+export type VaultEntry = VaultEntryDetail
 
 export type VaultStatus =
   | { state: "uninitialized" }

@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState, useTransition } from "react"
+import { useRouter } from "next/navigation"
 import { Eye, EyeOff } from "lucide-react"
 import {
   Dialog,
@@ -16,7 +17,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "sonner"
 import { createEntry, updateEntry } from "@/lib/actions"
-import type { AuthType, VaultEntry } from "@/lib/types"
+import type { AuthType, VaultEntryDetail } from "@/lib/types"
 import { PasswordGenerator } from "./password-generator"
 import { Tabs, TabsContent } from "@radix-ui/react-tabs"
 import { TabsList, TabsTrigger } from "./ui/tabs"
@@ -25,10 +26,11 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  entry: VaultEntry | null
+  entry: VaultEntryDetail | null
 }
 
 export function EntryDialog({ open, onOpenChange, entry }: Props) {
+  const router = useRouter()
   const [serviceName, setServiceName] = useState("")
   const [serviceUrl, setServiceUrl] = useState("")
   const [authType, setAuthType] = useState<AuthType>("email")
@@ -70,6 +72,7 @@ export function EntryDialog({ open, onOpenChange, entry }: Props) {
       } else {
         toast.success(entry ? "Entry updated" : "Entry created")
         onOpenChange(false)
+        router.refresh()
       }
     })
   }

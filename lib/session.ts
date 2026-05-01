@@ -10,7 +10,6 @@ type Session = {
 }
 
 declare global {
-  // eslint-disable-next-line no-var
   var __vaultSessions: Map<string, Session> | undefined
 }
 
@@ -25,7 +24,7 @@ export async function createSession(key: Buffer): Promise<void> {
   const jar = await cookies()
   jar.set(COOKIE_NAME, sid, {
     httpOnly: true,
-    sameSite: "lax",
+    sameSite: "strict",
     secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: Math.floor(SESSION_TTL_MS / 1000),
