@@ -1,4 +1,11 @@
+import { PasswordStrengthResult } from "./password-strength"
+
 export type AuthType = "email" | "username"
+
+export type PasswordStrength = {
+  score: number
+  level: 'weak' | 'medium' | 'strong'
+}
 
 export type VaultEntrySummary = {
   id: number
@@ -13,6 +20,7 @@ export type VaultEntrySummary = {
 export type VaultEntryDetail = VaultEntrySummary & {
   password: string
   notes: string | null
+  strength: PasswordStrengthResult
 }
 
 export type VaultEntry = VaultEntryDetail

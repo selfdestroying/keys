@@ -28,6 +28,8 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { CopyButton } from "./copy-button";
+import { Progress } from "./ui/progress";
+import PasswordStrength from "./password-strength";
 
 type Props = {
   entry: VaultEntrySummary;
@@ -193,33 +195,37 @@ export function EntryCard({ entry, onEdit }: Props) {
             />
           </div>
 
-          <div className="flex items-center gap-2 rounded-md bg-muted/30 px-2.5 py-1.5">
-            <KeyRound
-              className="size-3.5 shrink-0 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <span className="min-w-0 flex-1 truncate font-mono text-sm">
-              {passwordPreview}
-            </span>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-8 shrink-0"
-              onClick={handleReveal}
-              disabled={isLoadingDetail}
-              aria-label={revealed ? "Hide password" : "Show password"}
-            >
-              {revealed ? (
-                <EyeOff className="size-4" aria-hidden="true" />
-              ) : (
-                <Eye className="size-4" aria-hidden="true" />
-              )}
-            </Button>
-            <CopyButton
-              getValue={async () => (await loadDetail())?.password}
-              label="Password"
-            />
+          <div className="rounded-md bg-muted/30 px-2.5 py-1.5">
+            <div className="flex items-center gap-2">
+              <KeyRound
+                className="size-3.5 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <span className="min-w-0 flex-1 truncate font-mono text-sm">
+                {passwordPreview}
+              </span>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-8 shrink-0"
+                onClick={handleReveal}
+                disabled={isLoadingDetail}
+                aria-label={revealed ? "Hide password" : "Show password"}
+              >
+                {revealed ? (
+                  <EyeOff className="size-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="size-4" aria-hidden="true" />
+                )}
+              </Button>
+              <CopyButton
+                getValue={async () => (await loadDetail())?.password}
+                label="Password"
+              />
+            </div>
+            {revealed && detail && <PasswordStrength detail={detail} />}
           </div>
+
 
           {revealed && detail?.notes && (
             <p className="whitespace-pre-wrap rounded-md bg-muted/30 px-2.5 py-1.5 text-xs text-muted-foreground">

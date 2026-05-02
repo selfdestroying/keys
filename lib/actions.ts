@@ -17,6 +17,7 @@ import {
 } from "./crypto"
 import { createSession, destroySession, getSessionKey } from "./session"
 import type { AuthType, VaultEntryDetail, VaultEntrySummary, VaultStatus } from "./types"
+import { evaluatePassword } from "./password-strength"
 
 const ENTRY_PAYLOAD_VERSION = 1
 const CIPHER_ALG = "AES-256-GCM"
@@ -151,7 +152,7 @@ function makePayload(input: EntryInput): EntryPayload {
 function decryptEntry(row: EntryRow, key: Buffer): VaultEntryDetail {
   const plaintext = decrypt(row.payload_ciphertext, row.payload_iv, key)
   const parsed = entryPayloadSchema.parse(JSON.parse(plaintext))
-
+  const strength = evaluatePassword(parsed.password)
   return {
     id: row.id,
     serviceName: parsed.serviceName,
@@ -162,6 +163,7 @@ function decryptEntry(row: EntryRow, key: Buffer): VaultEntryDetail {
     notes: parsed.notes ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    strength
   }
 }
 
