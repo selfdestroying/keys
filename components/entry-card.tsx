@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { deleteEntry, getEntryDetail } from "@/lib/actions";
 import type { VaultEntryDetail, VaultEntrySummary } from "@/lib/types";
+import { getHostname } from "@/lib/utils";
 import {
   Eye,
   EyeOff,
@@ -24,11 +25,9 @@ import {
   Trash,
   User,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { CopyButton } from "./copy-button";
-import { Progress } from "./ui/progress";
 import PasswordStrength from "./password-strength";
 
 type Props = {
@@ -36,16 +35,7 @@ type Props = {
   onEdit: (entry: VaultEntryDetail) => void;
 };
 
-function getHostname(url: string): string {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return url;
-  }
-}
-
 export function EntryCard({ entry, onEdit }: Props) {
-  const router = useRouter();
   const [detail, setDetail] = useState<VaultEntryDetail | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
@@ -70,6 +60,7 @@ export function EntryCard({ entry, onEdit }: Props) {
   async function handleReveal() {
     if (revealed) {
       setRevealed(false);
+      setDetail(null); // don't keep the plaintext password in memory once hidden
       return;
     }
     const loaded = await loadDetail();
@@ -89,22 +80,37 @@ export function EntryCard({ entry, onEdit }: Props) {
       if (res.error) {
         toast.error(res.error);
       } else {
+        // No router.refresh(): the action already calls revalidatePath("/vault").
         toast.success("Entry deleted");
-        router.refresh();
       }
     });
   }
 
   const initial = entry.serviceName.charAt(0).toUpperCase();
   const passwordPreview = revealed && detail ? detail.password : "••••••••••••";
+  const [iconFailed, setIconFailed] = useState(false);
+  const faviconUrl =
+    entry.serviceUrl && !entry.hideIcon && !iconFailed
+      ? `/api/favicon?domain=${encodeURIComponent(getHostname(entry.serviceUrl))}`
+      : null;
 
   return (
-    <div className="group rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/50">
+    <div className="group rounded-xl border border-border/30 bg-card p-4 transition-colors hover:border-primary/50">
       <div className="flex items-start gap-3">
-        <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/30">
-          <span className="font-mono text-sm font-semibold text-muted-foreground">
-            {initial}
-          </span>
+        <div className="flex size-10 shrink-0 items-center border border-border/30 justify-center overflow-hidden rounded-lg bg-muted/30">
+          {faviconUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={faviconUrl}
+              alt=""
+              className="size-5"
+              onError={() => setIconFailed(true)}
+            />
+          ) : (
+            <span className="font-mono text-sm font-semibold text-muted-foreground">
+              {initial}
+            </span>
+          )}
         </div>
 
         <div className="min-w-0 flex-1 space-y-2">
@@ -139,14 +145,16 @@ export function EntryCard({ entry, onEdit }: Props) {
                 <Pencil className="size-3.5" aria-hidden="true" />
               </Button>
               <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button
-                    variant="destructive"
-                    size="icon"
-                    aria-label="Delete entry"
-                  >
-                    <Trash className="size-3.5" aria-hidden="true" />
-                  </Button>
+                <AlertDialogTrigger
+                  render={
+                    <Button
+                      variant="destructive"
+                      size="icon"
+                      aria-label="Delete entry"
+                    />
+                  }
+                >
+                  <Trash className="size-3.5" aria-hidden="true" />
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
@@ -221,11 +229,13 @@ export function EntryCard({ entry, onEdit }: Props) {
               <CopyButton
                 getValue={async () => (await loadDetail())?.password}
                 label="Password"
+                sensitive
               />
             </div>
-            {revealed && detail && <PasswordStrength detail={detail} />}
+            {revealed && detail && (
+              <PasswordStrength strength={detail.strength} />
+            )}
           </div>
-
 
           {revealed && detail?.notes && (
             <p className="whitespace-pre-wrap rounded-md bg-muted/30 px-2.5 py-1.5 text-xs text-muted-foreground">

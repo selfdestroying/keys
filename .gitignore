@@ -8,10 +8,16 @@ __v0_jsx-dev-runtime.ts
 next.user-config.*
 
 # Environment variables
+.env
 .env*.local
 
 # Common ignores
 node_modules
 .next/
 data/
+tsconfig.tsbuildinfo
 .DS_Store
+
+# Внутренние заметки: ревью и отчёт по аудиту, в репозиторий не идут
+CODE_REVIEW.md
+SECURITY_FIXES.md

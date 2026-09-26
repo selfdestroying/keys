@@ -1,41 +1,13 @@
 /**
  * Password strength scoring utilities.
  *
- * The default scorer evaluates a password across four axes:
+ * Evaluates a password across three axes:
  *   - Length
  *   - Character diversity (lower / upper / number / symbol)
  *   - Unpredictability (repeats, sequences, common patterns)
- *
- * All criteria are configurable via the `PasswordStrengthOptions` argument.
  */
 
 export type StrengthLevel = 0 | 1 | 2 | 3 | 4
-
-export interface PasswordCriterion {
-    /** Stable key used for rendering and diffing. */
-    id: string
-    /** Human-readable label rendered in the checklist. */
-    label: string
-    /** Returns true when the password satisfies this criterion. */
-    test: (password: string) => boolean
-}
-
-export interface PasswordStrengthOptions {
-    /**
-     * Custom criteria to display in the checklist. Each criterion contributes
-     * a fixed weight to the overall score when satisfied.
-     */
-    criteria?: PasswordCriterion[]
-    /**
-     * Labels for the five strength tiers, ordered from weakest to strongest.
-     */
-    labels?: [string, string, string, string, string]
-    /**
-     * Minimum length required before the password is considered non-empty.
-     * Below this length the score is clamped to "Very weak".
-     */
-    minLength?: number
-}
 
 export interface PasswordStrengthResult {
     /** Raw score on a 0–100 scale. */
@@ -50,7 +22,11 @@ export interface PasswordStrengthResult {
     suggestion: string
 }
 
-export const DEFAULT_CRITERIA: PasswordCriterion[] = [
+const CRITERIA: Array<{
+    id: string
+    label: string
+    test: (password: string) => boolean
+}> = [
     {
         id: 'length',
         label: 'At least 12 characters',
@@ -78,7 +54,7 @@ export const DEFAULT_CRITERIA: PasswordCriterion[] = [
     },
 ]
 
-const DEFAULT_LABELS: [string, string, string, string, string] = [
+const LABELS: [string, string, string, string, string] = [
     'Very weak',
     'Weak',
     'Fair',
@@ -102,69 +78,94 @@ const COMMON_PATTERNS = [
     'abc123',
 ]
 
+type PredictabilitySignals = {
+    penalty: number
+    hasRepeats: boolean
+    hasSequence: boolean
+    hasCommonPattern: boolean
+}
+
 /**
  * Penalty for predictable patterns: repeats, ascending/descending sequences,
- * and common dictionary words. Returns a value 0–25.
+ * and common dictionary words. Returns aggregate penalty plus flags used to
+ * cap the final tier for obviously patterned passwords.
  */
-function predictabilityPenalty(password: string): number {
-    if (!password) return 0
+function analyzePredictability(password: string): PredictabilitySignals {
+    if (!password) {
+        return {
+            penalty: 0,
+            hasRepeats: false,
+            hasSequence: false,
+            hasCommonPattern: false,
+        }
+    }
+
     let penalty = 0
     const lower = password.toLowerCase()
+    let hasRepeats = false
+    let hasSequence = false
+    let hasCommonPattern = false
 
     // Repeated characters (e.g. "aaaa", "1111").
     const repeats = lower.match(/(.)\1{2,}/g)
     if (repeats) {
-        penalty += Math.min(10, repeats.join('').length)
+        hasRepeats = true
+        penalty += Math.min(24, repeats.reduce((sum, repeat) => sum + repeat.length * 2, 0))
     }
 
     // Ascending or descending alphanumeric sequences of 4+.
-    for (let i = 0; i <= lower.length - 4; i++) {
-        const a = lower.charCodeAt(i)
-        const b = lower.charCodeAt(i + 1)
-        const c = lower.charCodeAt(i + 2)
-        const d = lower.charCodeAt(i + 3)
-        const asc = b - a === 1 && c - b === 1 && d - c === 1
-        const desc = a - b === 1 && b - c === 1 && c - d === 1
-        if (asc || desc) {
-            penalty += 6
-            break
+    let sequenceRun = 1
+    for (let i = 1; i < lower.length; i++) {
+        const delta = lower.charCodeAt(i) - lower.charCodeAt(i - 1)
+        if (delta === 1 || delta === -1) {
+            sequenceRun += 1
+            continue
         }
+
+        if (sequenceRun >= 4) {
+            hasSequence = true
+            penalty += Math.min(24, sequenceRun * 3)
+        }
+        sequenceRun = 1
+    }
+    if (sequenceRun >= 4) {
+        hasSequence = true
+        penalty += Math.min(24, sequenceRun * 3)
     }
 
     // Common dictionary fragments.
     for (const term of COMMON_PATTERNS) {
         if (lower.includes(term)) {
-            penalty += 12
+            hasCommonPattern = true
+            penalty += 18
             break
         }
     }
 
-    return Math.min(25, penalty)
+    return {
+        penalty: Math.min(60, penalty),
+        hasRepeats,
+        hasSequence,
+        hasCommonPattern,
+    }
 }
 
 /**
  * Evaluates a password and returns its strength score, tier, criteria status,
  * and a contextual suggestion.
  */
-export function evaluatePassword(
-    password: string,
-    options: PasswordStrengthOptions = {},
-): PasswordStrengthResult {
-    const criteria = options.criteria ?? DEFAULT_CRITERIA
-    const labels = options.labels ?? DEFAULT_LABELS
-    const minLength = options.minLength ?? 1
-
-    const checks = criteria.map((c) => ({
+export function evaluatePassword(password: string): PasswordStrengthResult {
+    const checks = CRITERIA.map((c) => ({
         id: c.id,
         label: c.label,
         passed: c.test(password),
     }))
 
-    if (!password || password.length < minLength) {
+    if (!password) {
         return {
             score: 0,
             level: 0,
-            label: labels[0],
+            label: LABELS[0],
             checks,
             suggestion: 'Start typing to see your password strength.',
         }
@@ -182,11 +183,12 @@ export function evaluatePassword(
     ].filter(Boolean).length
     const diversityScore = classes * 10
 
-    // Criteria contribution: each satisfied custom criterion adds a small bonus.
+    // Criteria contribution: each satisfied criterion adds a small bonus.
     const passed = checks.filter((c) => c.passed).length
     const criteriaScore = Math.min(25, Math.round((passed / checks.length) * 25))
 
-    const penalty = predictabilityPenalty(password)
+    const { penalty, hasRepeats, hasSequence, hasCommonPattern } =
+        analyzePredictability(password)
     const raw = lengthScore + diversityScore + criteriaScore - penalty
     const score = Math.max(0, Math.min(100, raw))
 
@@ -196,16 +198,22 @@ export function evaluatePassword(
     else if (score >= 45) level = 2
     else if (score >= 20) level = 1
 
+    if (hasCommonPattern) {
+        level = Math.min(level, 1) as StrengthLevel
+    } else if (hasRepeats || hasSequence) {
+        level = Math.min(level, 2) as StrengthLevel
+    }
+
     // Build a single, prioritized suggestion.
     let suggestion = 'Great password — hard to guess.'
-    if (level < 4) {
+    if (password.length < 12) {
+        suggestion = 'Add more characters — aim for 12 or more.'
+    } else if (hasCommonPattern || hasRepeats || hasSequence) {
+        suggestion = 'Avoid repeats, sequences, and common words.'
+    } else {
         const failing = checks.find((c) => !c.passed)
-        if (password.length < 12) {
-            suggestion = 'Add more characters — aim for 12 or more.'
-        } else if (failing) {
+        if (failing) {
             suggestion = `Try to: ${failing.label.toLowerCase()}.`
-        } else if (penalty > 0) {
-            suggestion = 'Avoid repeats, sequences, and common words.'
         } else if (classes < 3) {
             suggestion = 'Mix letters, numbers, and symbols.'
         }
@@ -214,7 +222,7 @@ export function evaluatePassword(
     return {
         score,
         level,
-        label: labels[level],
+        label: LABELS[level],
         checks,
         suggestion,
     }

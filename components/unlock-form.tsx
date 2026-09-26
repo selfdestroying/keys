@@ -1,6 +1,7 @@
 "use client";
 
-import { unlockVault } from "@/lib/actions";
+import { PIN_LENGTH, PIN_REGEX } from "@/lib/auth-policy";
+import { unlockWithPin } from "@/lib/actions";
 import { Lock } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { PinInput } from "./pin-input";
@@ -29,14 +30,14 @@ export function UnlockForm({ initialLockedUntil, initialAttempts }: Props) {
   }, []);
 
   useEffect(() => {
-    if (pin.length === 6) {
+    if (pin.length === PIN_LENGTH) {
       if (isLocked) return;
-      if (!/^\d{6,12}$/.test(pin)) {
-        setError("PIN must be 6 to 12 digits.");
+      if (!PIN_REGEX.test(pin)) {
+        setError(`PIN must be ${PIN_LENGTH} digits.`);
         return;
       }
       startTransition(async () => {
-        const res = await unlockVault(pin);
+        const res = await unlockWithPin(pin);
         if (res?.error) {
           setError(res.error);
           setPin("");
@@ -100,7 +101,7 @@ export function UnlockForm({ initialLockedUntil, initialAttempts }: Props) {
           </p>
         ) : (
           <p className="text-center text-sm text-muted-foreground">
-            Enter 6 digits
+            Enter {PIN_LENGTH} digits
           </p>
         )}
       </div>

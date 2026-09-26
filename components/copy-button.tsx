@@ -11,18 +11,37 @@ type Props = {
   getValue?: () => Promise<string | null | undefined>;
   label?: string;
   className?: string;
-  size?: "sm" | "icon";
+  /** Auto-wipe the clipboard ~20s after copying (for secrets like passwords). */
+  sensitive?: boolean;
 };
+
+const CLIPBOARD_TTL_MS = 20_000;
 
 export function CopyButton({
   value,
   getValue,
   label = "Value",
   className,
-  size = "icon",
+  sensitive,
 }: Props) {
   const [copied, setCopied] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+
+  // Best-effort clipboard wipe: only overwrite if it still holds the secret, so
+  // we never clobber something the user copied afterwards. Where readText is
+  // denied (e.g. Firefox) we leave the clipboard alone; OS clipboard-history
+  // tools can still retain it — a platform limitation, not fixable here.
+  function scheduleWipe(secret: string) {
+    setTimeout(async () => {
+      try {
+        if ((await navigator.clipboard.readText()) === secret) {
+          await navigator.clipboard.writeText("");
+        }
+      } catch {
+        // read/write denied — nothing safe to do.
+      }
+    }, CLIPBOARD_TTL_MS);
+  }
 
   async function copy() {
     try {
@@ -33,6 +52,7 @@ export function CopyButton({
         return;
       }
       await navigator.clipboard.writeText(resolved);
+      if (sensitive) scheduleWipe(resolved);
       setCopied(true);
       toast.success(`${label} copied`, { duration: 1500 });
       setTimeout(() => setCopied(false), 1500);
@@ -47,13 +67,9 @@ export function CopyButton({
     <Button
       type="button"
       variant="ghost"
-      size={size === "sm" ? "sm" : "icon"}
+      size="icon"
       onClick={copy}
-      className={cn(
-        "size-8 shrink-0",
-        size === "sm" && "w-auto px-2",
-        className,
-      )}
+      className={cn("size-8 shrink-0", className)}
       aria-label={`Copy ${label.toLowerCase()}`}
       disabled={copied || isLoading}
     >
